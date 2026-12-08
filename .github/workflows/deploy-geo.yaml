@@ -1,0 +1,75 @@
+name: Deploy GEO
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "GEO/**"
+      - ".github/workflows/deploy-geo.yaml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # required for OIDC token exchange
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── source ────────────────────────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            GEO/package-lock.json
+            GEO/infra/package-lock.json
+
+      # ── build app (static export to GEO/out) ──────────────────────────────
+      - name: Install app deps
+        working-directory: GEO
+        run: npm ci
+
+      - name: Build app
+        working-directory: GEO
+        run: npm run build
+
+      # ── build infra ───────────────────────────────────────────────────────
+      - name: Install infra deps
+        working-directory: GEO/infra
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck infra
+        working-directory: GEO/infra
+        run: npm run typecheck
+
+      # ── AWS credentials (OIDC) ────────────────────────────────────────────
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # ── bootstrap ─────────────────────────────────────────────────────────
+      - name: CDK bootstrap
+        working-directory: GEO/infra
+        run: npx cdk bootstrap
+        env:
+          CDK_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
+
+      # ── deploy (S3 + CloudFront + Lambda) ─────────────────────────────────
+      # Requires GEO/out from the build step above.
+      - name: CDK deploy
+        working-directory: GEO/infra
+        run: npx cdk deploy GeoStack --require-approval never --outputs-file geo-outputs.json
+        env:
+          CDK_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
+
+      - name: Print outputs
+        working-directory: GEO/infra
+        run: cat geo-outputs.json
