@@ -24,14 +24,16 @@ npm install
 npm run deploy          # builds ../out, then cdk deploy
 ```
 
-Then store your Anthropic API key (the command is also printed as the `SetApiKeyCommand` output):
+The Lambda reads the Anthropic API key from the existing Secrets Manager secret
+`edmtrack/anthropic-api-key` (ARN set in `lib/geo-stack.ts`; plain-string `sk-ant-...` value).
+To rotate the key, update that secret:
 
 ```sh
-aws secretsmanager put-secret-value --secret-id <secret-name> --secret-string sk-ant-...
+aws secretsmanager put-secret-value --secret-id edmtrack/anthropic-api-key --secret-string sk-ant-...
 ```
 
-Until the key is set, the app returns rule-based recommendations. A new key is picked up on the
-Lambda's next cold start; to force it, redeploy or update the function configuration.
+A new key is picked up on the Lambda's next cold start; to force it, redeploy or update the
+function configuration. If the secret can't be read, the app returns rule-based recommendations.
 
 Other commands: `npm run synth`, `npm run diff`, `npm run destroy`.
 

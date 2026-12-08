@@ -13,6 +13,7 @@ import type { Construct } from "constructs";
 
 const GEO_DIR = join(__dirname, "..", "..");
 const SITE_DIR = join(GEO_DIR, "out");
+const ANTHROPIC_SECRET_ARN = "arn:aws:secretsmanager:us-east-1:995367742737:secret:edmtrack/anthropic-api-key-AbtOhg";
 
 /**
  * LLM SEO auditor: static Next.js export in S3, served by CloudFront, with /api/* routed to a
@@ -27,9 +28,8 @@ export class GeoStack extends cdk.Stack {
     }
 
     // --- API ---------------------------------------------------------------
-    const apiKeySecret = new secretsmanager.Secret(this, "AnthropicApiKey", {
-      description: "Anthropic API key for the GEO auditor. Replace the generated placeholder with your sk-ant-... key.",
-    });
+    // Existing secret (plain-string sk-ant-... key), managed outside this stack.
+    const apiKeySecret = secretsmanager.Secret.fromSecretCompleteArn(this, "AnthropicApiKey", ANTHROPIC_SECRET_ARN);
 
     const analyzeFn = new NodejsFunction(this, "AnalyzeFunction", {
       entry: join(GEO_DIR, "lambda", "analyze.ts"),
@@ -113,8 +113,5 @@ export class GeoStack extends cdk.Stack {
 
     // --- Outputs -----------------------------------------------------------
     new cdk.CfnOutput(this, "SiteUrl", { value: `https://${distribution.distributionDomainName}` });
-    new cdk.CfnOutput(this, "SetApiKeyCommand", {
-      value: `aws secretsmanager put-secret-value --secret-id ${apiKeySecret.secretName} --secret-string <your-anthropic-api-key>`,
-    });
   }
 }

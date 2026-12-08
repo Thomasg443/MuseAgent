@@ -13,7 +13,7 @@ function loadApiKey(): Promise<void> {
     .send(new GetSecretValueCommand({ SecretId: secretId }))
     .then((res) => {
       const value = res.SecretString?.trim();
-      // The stack creates the secret with a placeholder; treat that as "not configured".
+      // Anything that isn't an Anthropic key counts as "not configured".
       if (value && value.startsWith("sk-ant-")) process.env.ANTHROPIC_API_KEY = value;
     })
     .catch((err) => {
