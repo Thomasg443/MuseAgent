@@ -7,3 +7,4 @@ cdk.context.json
 .env*.local
 *.tsbuildinfo
 next-env.d.ts
+GEO/runs/
