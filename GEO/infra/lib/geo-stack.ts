@@ -1,12 +1,15 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as cdk from "aws-cdk-lib";
+import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
+import * as route53 from "aws-cdk-lib/aws-route53";
+import * as targets from "aws-cdk-lib/aws-route53-targets";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
@@ -15,11 +18,15 @@ import type { Construct } from "constructs";
 const GEO_DIR = join(__dirname, "..", "..");
 const SITE_DIR = join(GEO_DIR, "out");
 const ANTHROPIC_SECRET_ARN = "arn:aws:secretsmanager:us-east-1:995367742737:secret:edmtrack/anthropic-api-key-AbtOhg";
+// Registered in Route 53, which created the hosted zone. The stack must stay in us-east-1,
+// where CloudFront requires its certificate to be.
+const DOMAIN = "neuralocus.com";
+const HOSTED_ZONE_ID = "Z003481219GK38T05D1JK";
 
 /**
  * LLM SEO auditor: static Next.js export in S3, served by CloudFront, with /api/* routed to a
  * Lambda function URL (the site analysis needs a server to fetch other sites and call Claude).
- * Sign-in uses a Cognito user pool with its hosted login page.
+ * Sign-in uses a Cognito user pool with its hosted login page. Served at neuralocus.com.
  */
 export class GeoStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -75,8 +82,21 @@ export class GeoStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
 
+    const zone = route53.HostedZone.fromHostedZoneAttributes(this, "Zone", {
+      hostedZoneId: HOSTED_ZONE_ID,
+      zoneName: DOMAIN,
+    });
+    const domainNames = [DOMAIN, `www.${DOMAIN}`];
+    const certificate = new acm.Certificate(this, "SiteCertificate", {
+      domainName: DOMAIN,
+      subjectAlternativeNames: [`www.${DOMAIN}`],
+      validation: acm.CertificateValidation.fromDns(zone),
+    });
+
     const distribution = new cloudfront.Distribution(this, "Distribution", {
-      comment: "GEO / LLM SEO auditor",
+      comment: "NeuraLocus / LLM SEO auditor",
+      domainNames,
+      certificate,
       defaultRootObject: "index.html",
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
@@ -105,9 +125,21 @@ export class GeoStack extends cdk.Stack {
       ],
     });
 
+    for (const [i, recordName] of domainNames.entries()) {
+      const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution));
+      new route53.ARecord(this, `AliasA${i}`, { zone, recordName, target });
+      new route53.AaaaRecord(this, `AliasAaaa${i}`, { zone, recordName, target });
+    }
+
     // --- Sign-in (Cognito) -------------------------------------------------
     // Hosted login page + a public app client using the authorization code flow with PKCE.
-    const siteUrl = `https://${distribution.distributionDomainName}`;
+    const siteUrl = `https://${DOMAIN}`;
+    // Sign-in returns to whichever origin started it, so every address the site answers on is allowed.
+    const signInUrls = [
+      ...domainNames.map((name) => `https://${name}/`),
+      `https://${distribution.distributionDomainName}/`,
+      "http://localhost:3000/",
+    ];
 
     const userPool = new cognito.UserPool(this, "UserPool", {
       userPoolName: "geo-users",
@@ -131,8 +163,8 @@ export class GeoStack extends cdk.Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${siteUrl}/`, "http://localhost:3000/"],
-        logoutUrls: [`${siteUrl}/`, "http://localhost:3000/"],
+        callbackUrls: signInUrls,
+        logoutUrls: signInUrls,
       },
       preventUserExistenceErrors: true,
     });

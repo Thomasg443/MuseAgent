@@ -41,8 +41,13 @@ Other commands: `npm run synth`, `npm run diff`, `npm run destroy`.
 
 The stack creates a Cognito user pool (`geo-users`, email sign-in, self sign-up on), a hosted login
 page at `https://geo-login-<account>.auth.<region>.amazoncognito.com`, and a public app client using the
-authorization code flow with PKCE. Callback and sign-out URLs are the CloudFront URL and
-`http://localhost:3000/`.
+authorization code flow with PKCE. Callback and sign-out URLs are `https://neuralocus.com/`,
+`https://www.neuralocus.com/`, the CloudFront URL and `http://localhost:3000/`.
+
+## Domain
+
+The site is served at `neuralocus.com` and `www.neuralocus.com`. The domain is registered in Route 53,
+whose hosted zone the stack uses for the certificate's DNS validation and the alias records.
 
 The deploy writes `/config.json` (login domain + client id) next to the site; the browser reads it at
 runtime, so the static build doesn't need these values. The **Sign in** button only appears when

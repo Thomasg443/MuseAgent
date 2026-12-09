@@ -6,7 +6,7 @@ import "./globals.css";
 const geologica = Geologica({ subsets: ["latin"], axes: ["SHRP"], variable: "--font-geologica" });
 
 export const metadata: Metadata = {
-  title: "GEO: get cited by AI search",
+  title: "NeuraLocus: get cited by AI search",
   description: "See how ready your website is to be found and cited by ChatGPT, Claude, Perplexity and other AI search engines.",
 };
 

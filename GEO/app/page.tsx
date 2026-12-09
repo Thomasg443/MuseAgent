@@ -131,7 +131,7 @@ export default function Home() {
   return (
     <>
       <header className="site-header">
-        <a href="/" className="wordmark">GEO</a>
+        <a href="/" className="wordmark">NeuraLocus</a>
         <nav>
           <a href="#about">About us</a>
           {auth.ready && auth.available && (auth.user ? (
@@ -236,7 +236,7 @@ export default function Home() {
           <h2>About us</h2>
           <p>
             More and more people ask an AI assistant instead of scrolling through search results. If those assistants can&rsquo;t
-            read your site, you don&rsquo;t get mentioned. GEO shows you what they see and what to change.
+            read your site, you don&rsquo;t get mentioned. NeuraLocus shows you what they see and what to change.
           </p>
           <p>
             We&rsquo;re a small team building tools for generative engine optimization. Every check here comes from how
