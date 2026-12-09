@@ -26,7 +26,8 @@ const HOSTED_ZONE_ID = "Z003481219GK38T05D1JK";
 /**
  * LLM SEO auditor: static Next.js export in S3, served by CloudFront, with /api/* routed to a
  * Lambda function URL (the site analysis needs a server to fetch other sites and call Claude).
- * Sign-in uses a Cognito user pool with its hosted login page. Served at neuralocus.com.
+ * Sign-in uses a Cognito user pool with its hosted login page. Signed-in users see their own probe runs,
+ * stored in a private reports bucket, on /dashboard. Served at neuralocus.com.
  */
 export class GeoStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -73,73 +74,12 @@ export class GeoStack extends cdk.Stack {
     // Only CloudFront can call the function URL (signed with origin access control).
     const analyzeUrl = analyzeFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
 
-    // --- Static site -------------------------------------------------------
-    const siteBucket = new s3.Bucket(this, "SiteBucket", {
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      enforceSSL: true,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
-    });
-
-    const zone = route53.HostedZone.fromHostedZoneAttributes(this, "Zone", {
-      hostedZoneId: HOSTED_ZONE_ID,
-      zoneName: DOMAIN,
-    });
-    const domainNames = [DOMAIN, `www.${DOMAIN}`];
-    const certificate = new acm.Certificate(this, "SiteCertificate", {
-      domainName: DOMAIN,
-      subjectAlternativeNames: [`www.${DOMAIN}`],
-      validation: acm.CertificateValidation.fromDns(zone),
-    });
-
-    const distribution = new cloudfront.Distribution(this, "Distribution", {
-      comment: "NeuraLocus / LLM SEO auditor",
-      domainNames,
-      certificate,
-      defaultRootObject: "index.html",
-      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
-      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
-      defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
-        compress: true,
-      },
-      additionalBehaviors: {
-        "/api/*": {
-          origin: origins.FunctionUrlOrigin.withOriginAccessControl(analyzeUrl, {
-            readTimeout: cdk.Duration.seconds(60),
-          }),
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-        },
-      },
-      errorResponses: [
-        // S3 returns 403 for missing keys when the bucket isn't listable.
-        { httpStatus: 403, responseHttpStatus: 404, responsePagePath: "/404.html", ttl: cdk.Duration.minutes(5) },
-        { httpStatus: 404, responseHttpStatus: 404, responsePagePath: "/404.html", ttl: cdk.Duration.minutes(5) },
-      ],
-    });
-
-    for (const [i, recordName] of domainNames.entries()) {
-      const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution));
-      new route53.ARecord(this, `AliasA${i}`, { zone, recordName, target });
-      new route53.AaaaRecord(this, `AliasAaaa${i}`, { zone, recordName, target });
-    }
-
     // --- Sign-in (Cognito) -------------------------------------------------
     // Hosted login page + a public app client using the authorization code flow with PKCE.
     const siteUrl = `https://${DOMAIN}`;
     // Sign-in returns to whichever origin started it, so every address the site answers on is allowed.
-    const signInUrls = [
-      ...domainNames.map((name) => `https://${name}/`),
-      `https://${distribution.distributionDomainName}/`,
-      "http://localhost:3000/",
-    ];
+    // (Not the *.cloudfront.net address: referencing the distribution here would make a dependency cycle.)
+    const signInUrls = [`https://${DOMAIN}/`, `https://www.${DOMAIN}/`, "http://localhost:3000/"];
 
     const userPool = new cognito.UserPool(this, "UserPool", {
       userPoolName: "geo-users",
@@ -181,6 +121,127 @@ export class GeoStack extends cdk.Stack {
       ].join(" "),
     }).node.addDependency(userPoolDomain);
 
+    // --- Reports (probe runs per user) ------------------------------------
+    // Uploaded by scripts/upload-run.ts under users/<cognito sub>/; read back by the signed-in owner only.
+    const reportsBucket = new s3.Bucket(this, "ReportsBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    const reportsFn = new NodejsFunction(this, "ReportsFunction", {
+      entry: join(GEO_DIR, "lambda", "reports.ts"),
+      projectRoot: GEO_DIR,
+      depsLockFilePath: join(GEO_DIR, "package-lock.json"),
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(20),
+      environment: {
+        REPORTS_BUCKET: reportsBucket.bucketName,
+        USER_POOL_ID: userPool.userPoolId,
+        USER_POOL_CLIENT_ID: userPoolClient.userPoolClientId,
+        NODE_OPTIONS: "--enable-source-maps",
+      },
+      bundling: {
+        format: OutputFormat.ESM,
+        target: "node22",
+        mainFields: ["module", "main"],
+        minify: true,
+        sourceMap: true,
+        externalModules: ["@aws-sdk/*"],
+      },
+      logGroup: new logs.LogGroup(this, "ReportsLogs", {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      }),
+    });
+    reportsBucket.grantRead(reportsFn);
+    const reportsUrl = reportsFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
+
+    // --- Static site -------------------------------------------------------
+    const siteBucket = new s3.Bucket(this, "SiteBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+
+    const zone = route53.HostedZone.fromHostedZoneAttributes(this, "Zone", {
+      hostedZoneId: HOSTED_ZONE_ID,
+      zoneName: DOMAIN,
+    });
+    const domainNames = [DOMAIN, `www.${DOMAIN}`];
+    const certificate = new acm.Certificate(this, "SiteCertificate", {
+      domainName: DOMAIN,
+      subjectAlternativeNames: [`www.${DOMAIN}`],
+      validation: acm.CertificateValidation.fromDns(zone),
+    });
+
+    // The static export writes /dashboard as dashboard.html, so serve extensionless paths from their .html file.
+    const prettyUrls = new cloudfront.Function(this, "PrettyUrls", {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      code: cloudfront.FunctionCode.fromInline(
+        [
+          "function handler(event) {",
+          "  var request = event.request;",
+          "  var uri = request.uri;",
+          "  if (uri !== '/' && uri.indexOf('.') === -1) request.uri = uri.replace(/\\/$/, '') + '.html';",
+          "  return request;",
+          "}",
+        ].join("\n"),
+      ),
+    });
+
+    const distribution = new cloudfront.Distribution(this, "Distribution", {
+      comment: "NeuraLocus / LLM SEO auditor",
+      domainNames,
+      certificate,
+      defaultRootObject: "index.html",
+      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        compress: true,
+        functionAssociations: [{ function: prettyUrls, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+      },
+      // Listed first so it matches before /api/*.
+      additionalBehaviors: {
+        "/api/reports": {
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(reportsUrl),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        },
+        "/api/*": {
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(analyzeUrl, {
+            readTimeout: cdk.Duration.seconds(60),
+          }),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        },
+      },
+      errorResponses: [
+        // S3 returns 403 for missing keys when the bucket isn't listable.
+        { httpStatus: 403, responseHttpStatus: 404, responsePagePath: "/404.html", ttl: cdk.Duration.minutes(5) },
+        { httpStatus: 404, responseHttpStatus: 404, responsePagePath: "/404.html", ttl: cdk.Duration.minutes(5) },
+      ],
+    });
+
+    for (const [i, recordName] of domainNames.entries()) {
+      const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution));
+      new route53.ARecord(this, `AliasA${i}`, { zone, recordName, target });
+      new route53.AaaaRecord(this, `AliasAaaa${i}`, { zone, recordName, target });
+    }
+
     new s3deploy.BucketDeployment(this, "DeploySite", {
       sources: [
         s3deploy.Source.asset(SITE_DIR),
@@ -201,5 +262,6 @@ export class GeoStack extends cdk.Stack {
     new cdk.CfnOutput(this, "UserPoolId", { value: userPool.userPoolId });
     new cdk.CfnOutput(this, "AuthDomain", { value: userPoolDomain.baseUrl() });
     new cdk.CfnOutput(this, "UserPoolClientId", { value: userPoolClient.userPoolClientId });
+    new cdk.CfnOutput(this, "ReportsBucketName", { value: reportsBucket.bucketName });
   }
 }

@@ -83,6 +83,7 @@ async function completeSignIn(config: AuthConfig): Promise<string | null> {
 export function useAuth() {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export function useAuth() {
         const current = token ? userFromToken(token) : null;
         if (!current) sessionStorage.removeItem(TOKEN_KEY);
         setUser(current);
+        setToken(current ? token : null);
       }
       setReady(true);
     })();
@@ -122,10 +124,12 @@ export function useAuth() {
   function signOut() {
     sessionStorage.removeItem(TOKEN_KEY);
     setUser(null);
+    setToken(null);
     if (!config) return;
     const query = new URLSearchParams({ client_id: config.clientId, logout_uri: redirectUri() });
     window.location.assign(`${config.authDomain}/logout?${query}`);
   }
 
-  return { user, ready, available: config !== null, signIn, signOut };
+  /** `token` is the Cognito ID token, sent to /api/reports in the x-id-token header. */
+  return { user, token, ready, available: config !== null, signIn, signOut };
 }

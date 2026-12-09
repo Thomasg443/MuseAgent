@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { AnalysisResult, Check, CheckCategory, Recommendation } from "@/lib/types";
 import { useAuth } from "./auth";
 import { Helix } from "./helix";
+import { SiteHeader } from "./site-header";
 
 const CATEGORY_ORDER: CheckCategory[] = [
   "AI crawler access",
@@ -130,20 +131,7 @@ export default function Home() {
 
   return (
     <>
-      <header className="site-header">
-        <a href="/" className="wordmark">NeuraLocus</a>
-        <nav>
-          <a href="#about">About us</a>
-          {auth.ready && auth.available && (auth.user ? (
-            <>
-              <span className="signed-in">{auth.user.email}</span>
-              <button type="button" className="nav-button" onClick={auth.signOut}>Sign out</button>
-            </>
-          ) : (
-            <button type="button" className="nav-button" onClick={auth.signIn}>Sign in</button>
-          ))}
-        </nav>
-      </header>
+      <SiteHeader auth={auth} />
 
       <section className="hero">
         <div className="hero-inner">

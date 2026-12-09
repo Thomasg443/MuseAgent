@@ -3,13 +3,15 @@
  *
  *   npm run probe -- --url https://example.com --brand "Example" [--samples 5] [--modes memory,search]
  *                    [--prompts runs/example.com-prompts.json] [--aliases "Product A,Product B"]
- *                    [--generate-only] [--max-prompts 2]
+ *                    [--generate-only] [--max-prompts 2] [--owner you@example.com]
  *
  * The first run generates a prompt set and saves it to runs/<domain>-prompts.json. Review/edit it, then pass it
  * with --prompts on later runs so every run asks the same questions.
  *
  * API key: ANTHROPIC_API_KEY (env or GEO/.env), otherwise read from the Secrets Manager secret in
  * ANTHROPIC_SECRET_ARN (defaults to the one the deployed site uses) with your local AWS credentials.
+ *
+ * --owner uploads the finished run to that account's dashboard on the site (see scripts/upload-run.ts).
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,13 +22,13 @@ import { auditSite, scoreChecks } from "../lib/audit";
 import { hostOf } from "../lib/visibility/brand";
 import { runMetrics } from "../lib/visibility/metrics";
 import { generatePromptSet } from "../lib/visibility/prompts";
+import { PRICE } from "../lib/visibility/report";
 import { runVisibility } from "../lib/visibility/run";
 import type { GradedProbe, ProbeMode, PromptSet, Rate, RunMetrics } from "../lib/visibility/types";
+import { uploadRun } from "./upload-run";
 
 const DEFAULT_SECRET_ARN = "arn:aws:secretsmanager:us-east-1:995367742737:secret:edmtrack/anthropic-api-key-AbtOhg";
 const RUNS_DIR = "runs";
-// Claude Opus 5.5 list prices; web search is billed per search.
-const PRICE = { inputPerM: 4, outputPerM: 20, perSearch: 0.01 };
 
 async function loadApiKey(): Promise<void> {
   try {
@@ -109,6 +111,8 @@ async function main(): Promise<void> {
       concurrency: { type: "string", default: "5" },
       /** Use only the first N unbranded and N branded prompts (cheap smoke test). */
       "max-prompts": { type: "string" },
+      /** Email of the site account whose dashboard gets this run. */
+      owner: { type: "string" },
     },
   });
   if (!values.url || !values.brand) {
@@ -180,6 +184,10 @@ async function main(): Promise<void> {
   const firstError = probes.find((p) => p.error)?.error;
   if (firstError) console.log(`\nFirst error: ${firstError}`);
   console.log(`\nFull report (raw answers + grades): ${reportFile}`);
+  if (values.owner) {
+    await uploadRun(reportFile, values.owner);
+    console.log(`Uploaded to ${values.owner}'s dashboard.`);
+  }
 }
 
 main().catch((err) => {
