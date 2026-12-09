@@ -8,3 +8,4 @@ cdk.context.json
 *.tsbuildinfo
 next-env.d.ts
 GEO/runs/
+GEO/public/config.json

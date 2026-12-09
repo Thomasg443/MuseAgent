@@ -1,36 +1,44 @@
 :root {
-  --bg: #f7f7f5;
+  /* Brand */
+  --spruce: #173d35;
+  --canopy: #0e2a24;
+  --mint: #a8d5bf;
+  --on-spruce: #eaf2ee;
+  --on-spruce-muted: #b5cbc1;
+
+  /* Page */
+  --bg: #f3f6f4;
   --surface: #ffffff;
-  --text: #1c1c1a;
-  --muted: #6b6a66;
-  --border: #e4e3de;
-  --accent: #3b5bdb;
+  --text: #14231f;
+  --muted: #5a6b65;
+  --border: #d8e2dd;
+  --accent: #173d35;
   --accent-text: #ffffff;
-  --good: #2f9e44;
-  --good-bg: #ebfbee;
-  --ok: #e67700;
-  --ok-bg: #fff4e6;
-  --bad: #e03131;
-  --bad-bg: #fff5f5;
-  --code-bg: #f1f1ee;
+  --good: #2b8a4b;
+  --good-bg: #e6f4ea;
+  --ok: #a85d00;
+  --ok-bg: #fdf1e1;
+  --bad: #c92a2a;
+  --bad-bg: #fdecec;
+  --code-bg: #e9efec;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #141413;
-    --surface: #1e1e1c;
-    --text: #ececea;
-    --muted: #a3a29d;
-    --border: #2f2f2c;
-    --accent: #748ffc;
-    --accent-text: #0d0d0c;
+    --bg: #0c1f1b;
+    --surface: #132a25;
+    --text: #e4ede9;
+    --muted: #9db0a8;
+    --border: #24403a;
+    --accent: #a8d5bf;
+    --accent-text: #0e2a24;
     --good: #69db7c;
-    --good-bg: #1b2e1f;
+    --good-bg: #17331f;
     --ok: #ffa94d;
     --ok-bg: #33261a;
     --bad: #ff8787;
     --bad-bg: #351c1c;
-    --code-bg: #262624;
+    --code-bg: #1b3530;
   }
 }
 
@@ -38,39 +46,59 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-geologica), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1.0625rem;
   line-height: 1.55;
 }
 
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 56px 16px 96px;
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+
+main :focus-visible {
+  outline-color: var(--accent);
+}
+
+h1,
+h2,
+h3 {
+  font-variation-settings: "SHRP" 100;
+  letter-spacing: -0.015em;
 }
 
 h1 {
-  font-size: clamp(2rem, 5vw, 2.75rem);
-  line-height: 1.15;
-  margin: 0 0 16px;
-  letter-spacing: -0.02em;
+  font-size: clamp(2.5rem, 7vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  margin: 0 0 24px;
+  max-width: 11ch;
 }
 
 h2 {
-  font-size: 1.35rem;
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.2;
   margin: 0 0 16px;
 }
 
 h3 {
-  font-size: 1.05rem;
+  font-size: 1.1rem;
+  font-weight: 600;
   margin: 0;
 }
 
 p {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
 }
 
 .muted {
@@ -82,53 +110,128 @@ p {
   font-weight: 400;
 }
 
-.eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.78rem;
+/* --- Header ------------------------------------------------------------ */
+
+.site-header {
+  background: var(--canopy);
+  color: var(--on-spruce);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px max(16px, calc((100% - 1120px) / 2));
+}
+
+.wordmark {
+  color: var(--on-spruce);
+  text-decoration: none;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variation-settings: "SHRP" 100;
+}
+
+.site-header nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.site-header nav a {
+  color: var(--on-spruce);
+  text-decoration: none;
+}
+
+.site-header nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.signed-in {
+  color: var(--on-spruce-muted);
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-button {
+  font: inherit;
   font-weight: 600;
-  color: var(--accent);
-  margin-bottom: 12px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--mint);
+  background: transparent;
+  color: var(--mint);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nav-button:hover {
+  background: var(--mint);
+  color: var(--canopy);
+}
+
+/* --- Hero -------------------------------------------------------------- */
+
+.hero {
+  background: var(--spruce);
+  color: var(--on-spruce);
+  overflow: hidden;
+}
+
+.hero-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 72px 16px 80px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 48px;
+  align-items: center;
 }
 
 .lede {
-  font-size: 1.1rem;
-  color: var(--muted);
-  max-width: 640px;
+  font-size: 1.2rem;
+  color: var(--on-spruce-muted);
+  max-width: 34em;
 }
 
 .url-form {
   display: flex;
   gap: 8px;
-  margin-top: 28px;
-  max-width: 640px;
+  margin-top: 32px;
+  max-width: 600px;
 }
 
 .url-form input {
   flex: 1;
   min-width: 0;
-  padding: 14px 16px;
-  font-size: 1rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
+  padding: 15px 18px;
+  font: inherit;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: var(--on-spruce);
+  color: var(--canopy);
 }
 
-.url-form input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.url-form input::placeholder {
+  color: #6f8a80;
 }
 
 .url-form button {
   padding: 0 24px;
-  font-size: 1rem;
-  font-weight: 600;
+  font: inherit;
+  font-weight: 650;
   border: none;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--accent-text);
+  border-radius: 12px;
+  background: var(--mint);
+  color: var(--canopy);
   cursor: pointer;
+}
+
+.url-form button:hover:not(:disabled) {
+  background: #c2e4d3;
 }
 
 .url-form button:disabled {
@@ -136,13 +239,84 @@ p {
   cursor: default;
 }
 
-.status {
-  margin-top: 12px;
+.hero .status {
+  color: var(--on-spruce-muted);
 }
 
+.hero .error {
+  color: #ffc9c9;
+}
+
+/* Animated review strand. */
+.helix-slot {
+  height: 440px;
+  display: flex;
+  justify-content: center;
+}
+
+.helix {
+  height: 100%;
+  width: auto;
+  overflow: hidden;
+  /* Fade the strand in and out at the edges instead of cutting it off. */
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+
+/* Ambient, constant motion: linear, transform only, so it stays on the compositor. */
+.helix-flow {
+  animation: helix-flow 9s linear infinite;
+}
+
+@keyframes helix-flow {
+  to {
+    transform: translateY(calc(-1 * var(--helix-period)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helix-flow {
+    animation: none;
+  }
+}
+
+.helix-strand {
+  fill: none;
+  stroke: var(--mint);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.helix-strand-back {
+  opacity: 0.35;
+}
+
+.helix-rung {
+  stroke: var(--mint);
+  stroke-width: 1.5;
+  opacity: 0.3;
+}
+
+/* --- Content ----------------------------------------------------------- */
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 56px 16px 96px;
+}
+
+.about {
+  max-width: 38em;
+}
+
+.results + .about {
+  margin-top: 80px;
+  padding-top: 48px;
+  border-top: 1px solid var(--border);
+}
+
+.status,
 .error {
-  margin-top: 12px;
-  color: var(--bad);
+  margin-top: 14px;
 }
 
 .notice {
@@ -154,7 +328,6 @@ p {
 }
 
 .results {
-  margin-top: 48px;
   display: flex;
   flex-direction: column;
   gap: 40px;
@@ -276,11 +449,15 @@ p {
   margin-left: 40px;
 }
 
-.priority {
-  font-size: 0.75rem;
+.score-label {
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.priority {
+  font-size: 0.8rem;
+  font-weight: 600;
   padding: 3px 10px;
   border-radius: 999px;
 }
@@ -363,9 +540,26 @@ pre {
 .check-warn .badge { background: var(--ok-bg); color: var(--ok); }
 .check-fail .badge { background: var(--bad-bg); color: var(--bad); }
 
+@media (max-width: 820px) {
+  .hero-inner {
+    grid-template-columns: 1fr;
+    padding: 48px 16px 56px;
+    gap: 32px;
+  }
+  .helix-slot {
+    display: none;
+  }
+}
+
 @media (max-width: 600px) {
   main {
     padding-top: 32px;
+  }
+  .site-header nav {
+    gap: 14px;
+  }
+  .signed-in {
+    display: none;
   }
   .url-form {
     flex-direction: column;
@@ -382,5 +576,11 @@ pre {
   .rec > ol,
   .rec > details {
     margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }

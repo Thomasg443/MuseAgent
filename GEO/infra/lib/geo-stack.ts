@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as cdk from "aws-cdk-lib";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
+import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
@@ -18,6 +19,7 @@ const ANTHROPIC_SECRET_ARN = "arn:aws:secretsmanager:us-east-1:995367742737:secr
 /**
  * LLM SEO auditor: static Next.js export in S3, served by CloudFront, with /api/* routed to a
  * Lambda function URL (the site analysis needs a server to fetch other sites and call Claude).
+ * Sign-in uses a Cognito user pool with its hosted login page.
  */
 export class GeoStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -103,8 +105,59 @@ export class GeoStack extends cdk.Stack {
       ],
     });
 
+    // --- Sign-in (Cognito) -------------------------------------------------
+    // Hosted login page + a public app client using the authorization code flow with PKCE.
+    const siteUrl = `https://${distribution.distributionDomainName}`;
+
+    const userPool = new cognito.UserPool(this, "UserPool", {
+      userPoolName: "geo-users",
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      standardAttributes: { email: { required: true, mutable: true } },
+      passwordPolicy: { minLength: 10, requireSymbols: false },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    const userPoolDomain = userPool.addDomain("LoginDomain", {
+      // Must be globally unique across AWS; the account id keeps it that way.
+      cognitoDomain: { domainPrefix: `geo-login-${this.account}` },
+    });
+
+    const userPoolClient = userPool.addClient("WebClient", {
+      generateSecret: false,
+      authFlows: { userSrp: true },
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: [`${siteUrl}/`, "http://localhost:3000/"],
+        logoutUrls: [`${siteUrl}/`, "http://localhost:3000/"],
+      },
+      preventUserExistenceErrors: true,
+    });
+
+    // Match the hosted login page to the site's colors.
+    new cognito.CfnUserPoolUICustomizationAttachment(this, "LoginStyle", {
+      userPoolId: userPool.userPoolId,
+      clientId: userPoolClient.userPoolClientId,
+      css: [
+        ".banner-customizable { background-color: #173D35; }",
+        ".submitButton-customizable { background-color: #173D35; border-color: #173D35; }",
+        ".submitButton-customizable:hover { background-color: #0E2A24; border-color: #0E2A24; }",
+        ".inputField-customizable:focus { border-color: #173D35; }",
+      ].join(" "),
+    }).node.addDependency(userPoolDomain);
+
     new s3deploy.BucketDeployment(this, "DeploySite", {
-      sources: [s3deploy.Source.asset(SITE_DIR)],
+      sources: [
+        s3deploy.Source.asset(SITE_DIR),
+        // Read by the browser at runtime, since these values only exist after deploy.
+        s3deploy.Source.jsonData("config.json", {
+          authDomain: userPoolDomain.baseUrl(),
+          clientId: userPoolClient.userPoolClientId,
+        }),
+      ],
       destinationBucket: siteBucket,
       distribution,
       distributionPaths: ["/*"],
@@ -112,6 +165,9 @@ export class GeoStack extends cdk.Stack {
     });
 
     // --- Outputs -----------------------------------------------------------
-    new cdk.CfnOutput(this, "SiteUrl", { value: `https://${distribution.distributionDomainName}` });
+    new cdk.CfnOutput(this, "SiteUrl", { value: siteUrl });
+    new cdk.CfnOutput(this, "UserPoolId", { value: userPool.userPoolId });
+    new cdk.CfnOutput(this, "AuthDomain", { value: userPoolDomain.baseUrl() });
+    new cdk.CfnOutput(this, "UserPoolClientId", { value: userPoolClient.userPoolClientId });
   }
 }

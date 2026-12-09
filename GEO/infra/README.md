@@ -37,6 +37,24 @@ function configuration. If the secret can't be read, the app returns rule-based 
 
 Other commands: `npm run synth`, `npm run diff`, `npm run destroy`.
 
+## Sign-in (Cognito)
+
+The stack creates a Cognito user pool (`geo-users`, email sign-in, self sign-up on), a hosted login
+page at `https://geo-login-<account>.auth.<region>.amazoncognito.com`, and a public app client using the
+authorization code flow with PKCE. Callback and sign-out URLs are the CloudFront URL and
+`http://localhost:3000/`.
+
+The deploy writes `/config.json` (login domain + client id) next to the site; the browser reads it at
+runtime, so the static build doesn't need these values. The **Sign in** button only appears when
+`config.json` loads.
+
+- **Create your own account:** use *Sign in → Sign up* on the site, or
+  `aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username you@example.com`.
+- **Invite-only:** set `selfSignUpEnabled: false` in `lib/geo-stack.ts`.
+- **Local dev:** copy the deployed values into `../public/config.json`
+  (`{"authDomain": "<AuthDomain output>", "clientId": "<UserPoolClientId output>"}`).
+- The user pool is retained if the stack is destroyed, so accounts aren't lost by accident.
+
 ## Notes
 
 - **OneDrive:** if `cdk synth`/`deploy` fails with `EPERM: operation not permitted, rename ... cdk.out`,

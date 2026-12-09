@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import type { AnalysisResult, Check, CheckCategory, Recommendation } from "@/lib/types";
+import { useAuth } from "./auth";
+import { Helix } from "./helix";
 
 const CATEGORY_ORDER: CheckCategory[] = [
   "AI crawler access",
@@ -94,6 +96,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const auth = useAuth();
 
   async function analyze(e: React.FormEvent) {
     e.preventDefault();
@@ -126,86 +129,122 @@ export default function Home() {
     : null;
 
   return (
-    <main>
+    <>
+      <header className="site-header">
+        <a href="/" className="wordmark">GEO</a>
+        <nav>
+          <a href="#about">About us</a>
+          {auth.ready && auth.available && (auth.user ? (
+            <>
+              <span className="signed-in">{auth.user.email}</span>
+              <button type="button" className="nav-button" onClick={auth.signOut}>Sign out</button>
+            </>
+          ) : (
+            <button type="button" className="nav-button" onClick={auth.signIn}>Sign in</button>
+          ))}
+        </nav>
+      </header>
+
       <section className="hero">
-        <p className="eyebrow">LLM SEO Auditor</p>
-        <h1>Is your website ready for AI search?</h1>
-        <p className="lede">
-          Enter your URL to see how easily ChatGPT, Claude, Perplexity and Google AI Overviews can crawl,
-          understand and cite your site, and get a prioritized plan to improve it.
-        </p>
-        <form onSubmit={analyze} className="url-form">
-          <input
-            type="text"
-            inputMode="url"
-            placeholder="yourcompany.com"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            required
-            disabled={loading}
-            aria-label="Website URL"
-          />
-          <button type="submit" disabled={loading || !url.trim()}>
-            {loading ? "Analyzing…" : "Analyze"}
-          </button>
-        </form>
-        {loading && <p className="muted status">Crawling the site and writing recommendations. This can take up to a minute.</p>}
-        {error && <p className="error">{error}</p>}
+        <div className="hero-inner">
+          <div className="hero-copy">
+            <h1>Get your site cited by AI search.</h1>
+            <p className="lede">
+              Paste a URL. We check how ChatGPT, Claude, Perplexity and Google AI Overviews crawl and read it,
+              then give you a ranked list of fixes.
+            </p>
+            <form onSubmit={analyze} className="url-form">
+              <input
+                type="text"
+                inputMode="url"
+                placeholder="yourcompany.com"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                required
+                disabled={loading}
+                aria-label="Website URL"
+              />
+              <button type="submit" disabled={loading || !url.trim()}>
+                {loading ? "Checking…" : "Check my site"}
+              </button>
+            </form>
+            {loading && <p className="status">Crawling the site and writing recommendations. This can take up to a minute.</p>}
+            {error && <p className="error" role="alert">{error}</p>}
+          </div>
+          <div className="helix-slot">
+            <Helix />
+          </div>
+        </div>
       </section>
 
-      {result && counts && (
-        <div className="results">
-          <section className="card overview">
-            <ScoreRing score={result.score} />
-            <div>
-              <p className="eyebrow">{scoreLabel(result.score)}</p>
-              <h2 className="overview-url">{result.url}</h2>
-              <p>{result.summary}</p>
-              <p className="muted">
-                {counts.pass} passed · {counts.warn} to improve · {counts.fail} failed
-              </p>
-            </div>
-          </section>
-
-          {result.notice && <p className="notice">{result.notice}</p>}
-
-          <section>
-            <h2>
-              Recommendations{" "}
-              <span className="muted small">{result.source === "claude" ? "· written by Claude" : "· rule-based"}</span>
-            </h2>
-            {result.recommendations.length === 0 ? (
-              <p className="muted">Nothing to fix. Nice work.</p>
-            ) : (
-              <div className="recs">
-                {result.recommendations.map((rec, i) => (
-                  <RecommendationCard key={i} rec={rec} index={i} />
-                ))}
+      <main>
+        {result && counts && (
+          <div className="results">
+            <section className="card overview">
+              <ScoreRing score={result.score} />
+              <div>
+                <p className="score-label">{scoreLabel(result.score)}</p>
+                <h2 className="overview-url">{result.url}</h2>
+                <p>{result.summary}</p>
+                <p className="muted">
+                  {counts.pass} passed · {counts.warn} to improve · {counts.fail} failed
+                </p>
               </div>
-            )}
-          </section>
+            </section>
 
-          <section>
-            <h2>Technical checks</h2>
-            <div className="check-groups">
-              {CATEGORY_ORDER.map((category) => {
-                const items = result.checks.filter((c) => c.category === category);
-                if (items.length === 0) return null;
-                return (
-                  <div className="card" key={category}>
-                    <h3>{category}</h3>
-                    <ul className="checks">
-                      {items.map((c) => (
-                        <CheckRow key={c.id} check={c} />
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      )}
-    </main>
+            {result.notice && <p className="notice">{result.notice}</p>}
+
+            <section>
+              <h2>
+                Recommendations{" "}
+                <span className="muted small">{result.source === "claude" ? "· written by Claude" : "· rule-based"}</span>
+              </h2>
+              {result.recommendations.length === 0 ? (
+                <p className="muted">Nothing to fix. Nice work.</p>
+              ) : (
+                <div className="recs">
+                  {result.recommendations.map((rec, i) => (
+                    <RecommendationCard key={i} rec={rec} index={i} />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section>
+              <h2>Technical checks</h2>
+              <div className="check-groups">
+                {CATEGORY_ORDER.map((category) => {
+                  const items = result.checks.filter((c) => c.category === category);
+                  if (items.length === 0) return null;
+                  return (
+                    <div className="card" key={category}>
+                      <h3>{category}</h3>
+                      <ul className="checks">
+                        {items.map((c) => (
+                          <CheckRow key={c.id} check={c} />
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        <section id="about" className="about">
+          <h2>About us</h2>
+          <p>
+            More and more people ask an AI assistant instead of scrolling through search results. If those assistants can&rsquo;t
+            read your site, you don&rsquo;t get mentioned. GEO shows you what they see and what to change.
+          </p>
+          <p>
+            We&rsquo;re a small team building tools for generative engine optimization. Every check here comes from how
+            AI crawlers actually fetch, parse and quote pages, and the plan is written for the people who will make
+            the changes.
+          </p>
+        </section>
+      </main>
+    </>
   );
 }
